@@ -214,6 +214,69 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        // Dev/CI: render a short sequence of the live curtain for the README
+        // demo GIF. Frames land in %APPDATA%\TermLock\gif and are assembled by
+        // a small Pillow script outside the app.
+        if (args.Contains("--gif"))
+        {
+            var window = new MainWindow(_config)
+            {
+                ApplyGuards = false
+            };
+
+            var dir = Path.Combine(AppPaths.Root, "gif");
+            Directory.CreateDirectory(dir);
+
+            foreach (var old in Directory.GetFiles(dir, "frame-*.png"))
+            {
+                File.Delete(old);
+            }
+
+            try
+            {
+                window.ShowLock();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("show lock failed: " + ex);
+            }
+
+            var frame = 0;
+            const int frameCount = 30;
+
+            var gifTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+
+            gifTimer.Tick += (_, _) =>
+            {
+                if (frame >= frameCount)
+                {
+                    gifTimer.Stop();
+                    window.Close();
+                    Shutdown();
+                    return;
+                }
+
+                var path = Path.Combine(dir, $"frame-{frame:000}.png");
+
+                try
+                {
+                    window.RenderToFile(path);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("gif frame failed: " + ex);
+                }
+
+                frame++;
+            };
+
+            gifTimer.Start();
+            return;
+        }
+
         // Change the passphrase without starting the tray app. If TermLock is
         // already running, the tray menu is the right place: it updates the
         // in-memory config too.

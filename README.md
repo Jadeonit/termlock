@@ -12,11 +12,15 @@ laptop, useless against someone who knows what they are doing. See
 
 ## Status
 
-**v0.2 in progress — daily commits.**
+**v0.1.0 — first public release.**
 
 ![TermLock lock screen](docs/screenshot-lock.png?v=5)
 
 *Current lock screen: full-body digit rain, live system stats and terminal art.*
+
+![TermLock demo](docs/demo.gif)
+
+*Live curtain: the rain animates while the prompt waits.*
 
 ### Works today
 
@@ -50,6 +54,37 @@ See [ROADMAP.md](ROADMAP.md).
 
 - Windows 10 or 11, x64
 - .NET 9 Desktop Runtime for the framework-dependent build, or build from source
+
+## Install
+
+Download the latest release from
+[GitHub Releases](https://github.com/Jadeonit/termlock/releases):
+
+| Zip | Needs .NET 9 Desktop Runtime | Size |
+|---|---|---|
+| `termlock-win-x64-selfcontained.zip` | no — recommended | large |
+| `termlock-win-x64-framework.zip` | yes | small |
+
+Extract the zip and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+The installer is per user and needs no administrator rights. It copies the app
+to `%LOCALAPPDATA%\Programs\TermLock`, creates Start Menu and Desktop shortcuts,
+adds the `HKCU\...\Run` autostart entry, and starts the tray app.
+
+Uninstall:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+Add `-PurgeData` to delete `%APPDATA%\TermLock` (config and logs) as well.
+
+See [installer/README.md](installer/README.md) for options and the manual
+portable install.
 
 ## Build
 
@@ -167,6 +202,20 @@ curtain must never lock *you* out.
 
 ## Publish
 
+Build both release zips locally, exactly like the GitHub workflow:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installer\package.ps1
+```
+
+Output goes to `artifacts/`:
+
+- `termlock-win-x64-selfcontained.zip` — single exe, no runtime needed;
+- `termlock-win-x64-framework.zip` — small, needs the .NET 9 Desktop Runtime;
+- `SHA256SUMS.txt`.
+
+Manual publish:
+
 ```powershell
 # small exe, needs the .NET 9 Desktop Runtime
 dotnet publish src/TermLock/TermLock.csproj -c Release -r win-x64 --self-contained false -o publish
@@ -174,6 +223,9 @@ dotnet publish src/TermLock/TermLock.csproj -c Release -r win-x64 --self-contain
 # standalone exe, no runtime needed
 dotnet publish src/TermLock/TermLock.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 ```
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds both zips
+and publishes a GitHub Release.
 
 ## Autostart
 
@@ -230,6 +282,8 @@ able to lock *you* out of your own machine.
 - [docs/MATRIX.md](docs/MATRIX.md) — how the matrix rain renderer works
 - [docs/NTFY.md](docs/NTFY.md) — phone/watch notifications with ntfy (in Russian)
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model and honest limitations
+- [installer/README.md](installer/README.md) — install and uninstall
+- [CHANGELOG.md](CHANGELOG.md) — release notes
 
 ## License
 

@@ -1,0 +1,68 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Publish self-contained
+        run: >
+          dotnet publish src/TermLock/TermLock.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o artifacts/self-contained
+
+      - name: Publish framework-dependent
+        run: >
+          dotnet publish src/TermLock/TermLock.csproj
+          -c Release -r win-x64 --self-contained false
+          -o artifacts/framework
+
+      - name: Add installer files
+        shell: pwsh
+        run: |
+          foreach ($dir in @("artifacts/self-contained", "artifacts/framework")) {
+            Copy-Item installer/install.ps1 $dir -Force
+            Copy-Item installer/uninstall.ps1 $dir -Force
+            Copy-Item installer/README.md $dir -Force
+          }
+
+      - name: Pack
+        shell: pwsh
+        run: |
+          Compress-Archive -Path artifacts/self-contained/* -DestinationPath artifacts/termlock-win-x64-selfcontained.zip
+          Compress-Archive -Path artifacts/framework/* -DestinationPath artifacts/termlock-win-x64-framework.zip
+
+          $lines = Get-ChildItem artifacts/*.zip | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content artifacts/SHA256SUMS.txt
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TermLock ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/termlock-win-x64-selfcontained.zip
+            artifacts/termlock-win-x64-framework.zip
+            artifacts/SHA256SUMS.txt
