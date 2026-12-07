@@ -15,7 +15,7 @@ slice that builds, runs, and can be tested on the real machine.
 | 8 | ntfy alerts, configurable fail action (Shutdown by default) | `feat(notify): alerts + fail action` |
 | 8.5 | Sleep guard, Caps trigger modes, audio/mic mute, countdown policy | `fix(behavior): sleep, caps, audio, countdown` |
 | 9 | Installer scripts, GitHub Actions, screenshots, GIF | `chore: packaging + ci` |
-| 10 | v0.1 release: docs pass, code review, tag | `chore: release v0.1` |
+| 10 | v0.1.0 release: docs pass, code review, tag | `chore: release v0.1.0` |
 
 ## Backlog
 
@@ -37,3 +37,5 @@ slice that builds, runs, and can be tested on the real machine.
 - [x] Day 7 — USB key + recovery code
 - [x] Day 8 — ntfy alerts + fail action
 - [x] Day 8.5 — sleep guard, Caps modes, audio/mic mute, countdown policy
+- [x] Day 9 — installer, release workflow, demo GIF, screenshots
+- [x] Day 10 — v0.1.0 docs pass, tag and GitHub release

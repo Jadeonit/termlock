@@ -244,7 +244,7 @@ registry will point at the SDK host instead of TermLock.
 | Keys | Action |
 |---|---|
 | `Ctrl+Alt+Shift+L` | show the curtain |
-| `Caps Lock` ×2 | show the curtain (when unlocked) |
+| `Caps Lock` ×2 / ×3 | show the curtain (optional, off by default) |
 | `Esc` | clear the input line (never unlocks) |
 | `Ctrl+U` | clear the input line |
 | `Enter` | check the passphrase |

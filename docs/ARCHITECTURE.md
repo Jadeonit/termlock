@@ -119,9 +119,10 @@ thread. While the curtain is visible it swallows:
 - `PrintScreen`.
 
 It never blocks `Ctrl+Alt+Del` — that is the secure attention sequence and
-user-mode cannot intercept it. While unlocked, the hook only watches for a
-double-tap of Caps Lock; both presses pass through, so the Caps state ends where
-it started. The hook inspects virtual-key codes only; it never stores text.
+user-mode cannot intercept it. While unlocked, the hook can watch for a
+configurable Caps Lock sequence (`off` by default, double or triple tap); the
+presses pass through, so Caps Lock itself keeps working normally. The hook
+inspects virtual-key codes only; it never stores text.
 
 ## Matrix renderer
 
