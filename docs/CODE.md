@@ -405,9 +405,10 @@ lowercase, вариант без дефисов — `True`; случайный �
 - `Fail()` при активном отсчёте не увеличивает счётчик и не перезапускает
   таймер — просто показывает, сколько осталось.
 
-`Sleep`/`Hibernate` могут не сработать, если в системе нет соответствующих
-режимов (у ноута с Modern Standby их может не быть). Тогда лучше `Shutdown`
-или `None`.
+`Sleep` выполняется через `SetSuspendState` с включённой привилегией
+`SeShutdownPrivilege`; если Windows откажет, на ширме появится `SLEEP FAILED`,
+а причина — в логе. `Hibernate` может не сработать, если гибернация выключена;
+тогда лучше `Sleep`, `Shutdown` или `None`.
 
 ## 17. Поведение ширмы: сон, Caps, звук, отсчёт
 
@@ -419,8 +420,19 @@ lowercase, вариант без дефисов — `True`; случайный �
 - `AllowSleep()` вызывает `SetThreadExecutionState(ES_CONTINUOUS)` и снимает
   запрос;
 - состояние per-thread, поэтому вызовы идут с UI-потока;
-- глобальный `PlatformAoAcOverride` больше не используется — Modern Standby
-  работает как обычно.
+- системные настройки питания не меняются.
+
+`Platform/PowerActions.cs`:
+
+- `Sleep()` включает `SeShutdownPrivilege` в токене текущего процесса через
+  `OpenProcessToken` + `LookupPrivilegeValue` + `AdjustTokenPrivileges`;
+- затем вызывает `SetSuspendState(false, false, false)` напрямую;
+- `rundll32 powrprof.dll,SetSuspendState` не подходил: rundll32 не включает
+  привилегию, поэтому вызов молча возвращался без сна;
+- результат и `GetLastWin32Error()` пишутся в лог; при ошибке на ширме
+  появляется `SLEEP FAILED · see the log`;
+- `AdjustTokenPrivileges` возвращает `TRUE` даже при `ERROR_NOT_ALL_ASSIGNED`,
+  поэтому ошибка проверяется через `Marshal.GetLastWin32Error()`.
 
 `Platform/AudioGuard.cs`:
 
@@ -454,7 +466,9 @@ lowercase, вариант без дефисов — `True`; случайный �
 - `TryUnlock()` и `PollUsb()` блокируют ввод во время отсчёта, если
   `AllowCountdownCancel` выключен;
 - перед `Sleep`/`Hibernate` из fail action вызывается `PowerGuard.AllowSleep()`,
-  иначе запрос «не спать» блокирует само действие.
+  иначе запрос «не спать» блокирует само действие;
+- `Sleep` вызывает `PowerActions.Sleep()` (с включённой привилегией), а не
+  `rundll32`.
 
 `UI/BehaviorWindow.xaml` — настройки звука, микрофона, сна, отмены отсчёта и
 Caps-триггера. Открывается из трея: `Lock behavior...`.

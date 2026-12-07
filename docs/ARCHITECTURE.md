@@ -198,9 +198,14 @@ escape hatch back on. `Shutdown` is executed with `shutdown.exe /s /t 0`;
 `Platform/PowerGuard.cs` uses `SetThreadExecutionState` with
 `ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED` only while the
 curtain is visible and `KeepAwakeWhileLocked` is on. `AllowSleep()` clears the
-request. The old global `PlatformAoAcOverride` registry value is gone, so the
-normal power plan (including Modern Standby) applies when unlocked and, by
-default, while locked too.
+request. TermLock does not change the machine's power plan or registry power
+settings.
+
+`Platform/PowerActions.cs` handles the fail action's `Sleep`. It enables
+`SeShutdownPrivilege` in the current process and calls `SetSuspendState`
+directly. The old `rundll32 powrprof.dll,SetSuspendState` route silently did
+nothing because rundll32 does not enable that privilege. The result is logged,
+and a failure is shown on the curtain as `SLEEP FAILED`.
 
 `Platform/AudioGuard.cs` walks the active Core Audio endpoints, reads their
 mute state through `IAudioEndpointVolume`, mutes them, and restores the saved

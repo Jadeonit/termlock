@@ -630,13 +630,12 @@ AUTH
                     // A scoped "keep awake" request would block the very sleep
                     // this action is asking for.
                     PowerGuard.AllowSleep();
-                    Process.Start(new ProcessStartInfo(
-                        "rundll32.exe",
-                        "powrprof.dll,SetSuspendState 0,1,0")
+
+                    if (!PowerActions.Sleep())
                     {
-                        CreateNoWindow = true,
-                        UseShellExecute = false
-                    });
+                        UpdateStatus("SLEEP FAILED · see the log");
+                    }
+
                     break;
 
                 case "hibernate":

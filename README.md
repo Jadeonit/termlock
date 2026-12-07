@@ -142,6 +142,9 @@ Tray → `Notifications...`:
   `Lock behavior...` if you want that escape hatch.
 - `Shutdown` is real. Don't test it with unsaved work; set `None` while
   experimenting.
+- `Sleep` enables `SeShutdownPrivilege` and calls `SetSuspendState` directly.
+  If Windows still refuses, the curtain shows `SLEEP FAILED` and the log has
+  the reason.
 
 **Later.** Right-click the tray icon → `Set profile...`, or run:
 
