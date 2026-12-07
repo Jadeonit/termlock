@@ -63,6 +63,21 @@ public sealed class AppConfig
     public string NtfyTopic { get; set; } = "";
     public int NtfyMinIntervalSeconds { get; set; } = 10;
 
+    public bool MuteSoundOnLock { get; set; } = true;
+    public bool MuteMicOnLock { get; set; } = true;
+
+    /// <summary>
+    /// Ask Windows to stay awake while the curtain is up. Off by default: the
+    /// whole point of a privacy curtain is that the machine can still sleep.
+    /// </summary>
+    public bool KeepAwakeWhileLocked { get; set; }
+
+    /// <summary>Allow the passphrase/recovery/USB to cancel the fail-action countdown.</summary>
+    public bool AllowCountdownCancel { get; set; }
+
+    /// <summary>"off", "double" or "triple".</summary>
+    public string CapsTrigger { get; set; } = "off";
+
     public bool LockOnStart { get; set; }
 
     private static readonly JsonSerializerOptions JsonOptions = new()

@@ -132,12 +132,50 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        // Dev/CI: render the behavior dialog.
+        if (args.Contains("--behavior-shot"))
+        {
+            var behavior = new BehaviorWindow(_config);
+            behavior.Show();
+
+            var path = Path.Combine(AppPaths.Root, "behavior-shot.png");
+            var shotTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+
+            shotTimer.Tick += (_, _) =>
+            {
+                shotTimer.Stop();
+                try
+                {
+                    RenderWindowToFile(behavior, path);
+                    Log.Write("behavior shot written: " + path);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("behavior shot failed: " + ex);
+                }
+                finally
+                {
+                    behavior.Close();
+                    Shutdown();
+                }
+            };
+
+            shotTimer.Start();
+            return;
+        }
+
         // Dev/CI: render the curtain and exit. This path runs before the
         // single-instance mutex, the tray icon and the hotkey, so screenshot
         // runs never block a live TermLock and never leave ghost tray icons.
         if (args.Contains("--shot"))
         {
-            var window = new MainWindow(_config);
+            var window = new MainWindow(_config)
+            {
+                ApplyGuards = false
+            };
 
             try
             {
@@ -220,7 +258,8 @@ public partial class App : System.Windows.Application
             openConfig: () => Process.Start("explorer.exe", AppPaths.Root),
             setPassphrase: () => ShowSetup(),
             createUsbKey: ShowUsbKey,
-            notifications: ShowNotifications);
+            notifications: ShowNotifications,
+            lockBehavior: ShowBehavior);
 
         // Global hotkey: Ctrl+Alt+Shift+L
         _hotkeys = new HotkeyHost();
@@ -298,6 +337,12 @@ public partial class App : System.Windows.Application
         window.ShowDialog();
     }
 
+    private void ShowBehavior()
+    {
+        var window = new BehaviorWindow(_config);
+        window.ShowDialog();
+    }
+
     private static void RenderWindowToFile(Window window, string path)
     {
         window.UpdateLayout();
@@ -317,6 +362,11 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // Never leave the machine muted or artificially awake after a crash,
+        // a normal exit, or a fail action.
+        AudioGuard.Restore();
+        PowerGuard.AllowSleep();
+
         _hotkeys?.Dispose();
         _tray?.Dispose();
 

@@ -10,8 +10,9 @@ namespace TermLock.Platform;
 /// user escape it: Win, Alt+Tab, Alt+F4, Ctrl+Esc and PrintScreen.
 /// It does NOT and cannot block Ctrl+Alt+Del.
 ///
-/// While unlocked the hook only watches for a double-tap of Caps Lock, which
-/// is an alternative way to summon the curtain.
+/// While unlocked the hook can watch for a configurable Caps Lock sequence
+/// ("off", "double" or "triple") as an alternative way to summon the curtain.
+/// The default is "off": accidental Caps taps must never lock the machine.
 /// </summary>
 public sealed class KeyboardHook : IDisposable
 {
@@ -32,19 +33,22 @@ public sealed class KeyboardHook : IDisposable
     private const int VkF4 = 0x73;
     private const int VkSnapshot = 0x2C;
 
-    private const int DoubleCapsWindowMs = 400;
+    private const int MultiCapsWindowMs = 600;
 
     private readonly Func<bool> _isLocked;
-    private readonly Action _onDoubleCaps;
+    private readonly Func<string> _capsTrigger;
+    private readonly Action _onCapsTrigger;
     private readonly HookProc _proc;
     private IntPtr _hook;
     private long _lastCapsDown;
+    private int _capsCount;
     private bool _capsHeld;
 
-    public KeyboardHook(Func<bool> isLocked, Action onDoubleCaps)
+    public KeyboardHook(Func<bool> isLocked, Func<string> capsTrigger, Action onCapsTrigger)
     {
         _isLocked = isLocked;
-        _onDoubleCaps = onDoubleCaps;
+        _capsTrigger = capsTrigger;
+        _onCapsTrigger = onCapsTrigger;
         _proc = HookCallback;
 
         _hook = SetWindowsHookEx(WhKeyboardLl, _proc, GetModuleHandle(null), 0);
@@ -71,17 +75,17 @@ public sealed class KeyboardHook : IDisposable
                 if (vk == VkCapital && !_capsHeld)
                 {
                     _capsHeld = true;
-                    var now = Environment.TickCount64;
 
-                    if (now - _lastCapsDown <= DoubleCapsWindowMs)
+                    if (!_isLocked())
                     {
-                        _lastCapsDown = 0;
-                        _onDoubleCaps();
+                        RegisterCaps();
                     }
-                    else
-                    {
-                        _lastCapsDown = now;
-                    }
+                }
+                else if (vk != VkCapital)
+                {
+                    // Any other key breaks the sequence: Caps, A, Caps is not
+                    // a double tap.
+                    _capsCount = 0;
                 }
 
                 if (_isLocked() && IsBlocked(vk))
@@ -97,6 +101,51 @@ public sealed class KeyboardHook : IDisposable
 
         return CallNextHookEx(_hook, nCode, wParam, lParam);
     }
+
+    /// <summary>
+    /// Counts Caps presses according to the configured trigger. The mode is
+    /// read on every press, so changing it in the settings window takes effect
+    /// without restarting TermLock.
+    /// </summary>
+    private void RegisterCaps()
+    {
+        var mode = NormalizeMode(_capsTrigger());
+
+        if (mode == "off")
+        {
+            _capsCount = 0;
+            _lastCapsDown = 0;
+            return;
+        }
+
+        var required = mode == "triple" ? 3 : 2;
+        var now = Environment.TickCount64;
+
+        if (now - _lastCapsDown > MultiCapsWindowMs)
+        {
+            _capsCount = 0;
+        }
+
+        _capsCount++;
+        _lastCapsDown = now;
+
+        if (_capsCount < required)
+        {
+            return;
+        }
+
+        _capsCount = 0;
+        _lastCapsDown = 0;
+        _onCapsTrigger();
+    }
+
+    private static string NormalizeMode(string? mode) =>
+        mode?.Trim().ToLowerInvariant() switch
+        {
+            "double" => "double",
+            "triple" => "triple",
+            _ => "off"
+        };
 
     private static bool IsBlocked(int vk)
     {

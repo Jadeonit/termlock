@@ -174,7 +174,9 @@ ntfy access jadeonit jadeonit-termlock read-write
 - при ошибке сети — запись в лог и тишина;
 - каждые неудачные попытки — `warning`;
 - третья неудача — `urgent` и запуск `failAction` с отсчётом;
-- правильная фраза, recovery-код или USB-ключ отменяют действие;
+- по умолчанию ввод на время отсчёта заблокирован; `allowCountdownCancel`
+  в `config.json` (или `Lock behavior...` в трее) возвращает отмену фразой,
+  recovery-кодом или USB-ключом;
 - `failAction`: `Shutdown`, `Sleep`, `Hibernate`, `Lock`, `None`.
 
 ## Альтернативы

@@ -48,6 +48,12 @@ public partial class MainWindow : Window
     /// <summary>Raised after a correct passphrase, on the UI thread.</summary>
     public event EventHandler? Unlocked;
 
+    /// <summary>
+    /// Screenshot/dev runs set this to false so `--shot` never mutes the
+    /// developer's speakers or blocks sleep.
+    /// </summary>
+    public bool ApplyGuards { get; set; } = true;
+
     public MainWindow(AppConfig config)
     {
         InitializeComponent();
@@ -55,7 +61,10 @@ public partial class MainWindow : Window
         _stats = new SystemStats();
         _notifier = new NtfyNotifier(config);
 
-        _keyboard = new KeyboardHook(() => IsVisible, ShowLock);
+        _keyboard = new KeyboardHook(
+            () => IsVisible,
+            () => _config.CapsTrigger,
+            ShowLock);
 
         _clock = new DispatcherTimer(
             TimeSpan.FromSeconds(1),
@@ -119,9 +128,35 @@ public partial class MainWindow : Window
         Keyboard.Focus(HiddenInput);
 
         Topmost = true;
-        _failTimer.Stop();
-        _failAt = DateTime.MinValue;
-        UpdateStatus("awaiting passphrase");
+
+        if (CountdownActive)
+        {
+            // Re-locking must not reset an armed fail action. Keep the timer
+            // running and just refresh the status line.
+            UpdateStatus($"FATAL · {ActionLabel(_failAction)} in {CountdownSeconds:0}s · {CountdownHint}");
+        }
+        else
+        {
+            _failTimer.Stop();
+            _failAt = DateTime.MinValue;
+            UpdateStatus("awaiting passphrase");
+        }
+
+        if (ApplyGuards)
+        {
+            AudioGuard.Mute(_config.MuteSoundOnLock, _config.MuteMicOnLock);
+
+            if (_config.KeepAwakeWhileLocked)
+            {
+                PowerGuard.KeepAwake();
+            }
+            else
+            {
+                PowerGuard.AllowSleep();
+            }
+        }
+
+        UpdateHint();
         UpdateLayoutIndicator();
         _stats.ResetCpuBaseline();
         UpdateStats();
@@ -252,6 +287,9 @@ SECURITY
   firewall   ....... {(_stats.FirewallActive ? "ACTIVE" : "OFF")}
   secureboot ....... {secureBoot}
   curtain    ....... ARMED
+  sound      ....... {(_config.MuteSoundOnLock ? "MUTED" : "ON")}
+  mic        ....... {(_config.MuteMicOnLock ? "MUTED" : "ON")}
+  power      ....... {(_config.KeepAwakeWhileLocked ? "AWAKE" : "AUTO")}
 
 AUTH
   method     passphrase / PBKDF2-SHA256
@@ -268,6 +306,20 @@ AUTH
         InputText.Text = new string('●', HiddenInput.Password.Length);
         UpdateLayoutIndicator();
         UpdateStats();
+    }
+
+    /// <summary>Reflect the configured Caps trigger in the static hint row.</summary>
+    private void UpdateHint()
+    {
+        var lockHint = _config.CapsTrigger?.Trim().ToLowerInvariant() switch
+        {
+            "double" => "Caps x2 / Ctrl+Alt+Shift+L = lock",
+            "triple" => "Caps x3 / Ctrl+Alt+Shift+L = lock",
+            _ => "Ctrl+Alt+Shift+L = lock"
+        };
+
+        HintText.Text =
+            $"Enter = unlock   ·   Esc = clear line   ·   Alt+Shift = layout   ·   {lockHint}";
     }
 
     private void UpdateLayoutIndicator()
@@ -310,6 +362,8 @@ AUTH
     {
         _failTimer.Stop();
         _usbPoll.Stop();
+        AudioGuard.Restore();
+        PowerGuard.AllowSleep();
         _keyboard.Dispose();
         InputLanguageManager.Current.InputLanguageChanged -= OnInputLanguageChanged;
         base.OnClosed(e);
@@ -374,6 +428,13 @@ AUTH
 
     private void TryUnlock()
     {
+        if (CountdownActive && !_config.AllowCountdownCancel)
+        {
+            HiddenInput.Clear();
+            UpdateStatus($"FATAL · {ActionLabel(_failAction)} in {CountdownSeconds:0}s · input locked");
+            return;
+        }
+
         if (DateTime.UtcNow < _cooldownUntil)
         {
             var seconds = Math.Ceiling((_cooldownUntil - DateTime.UtcNow).TotalSeconds);
@@ -447,6 +508,9 @@ AUTH
         _keepOnTop.Stop();
         _usbPoll.Stop();
 
+        AudioGuard.Restore();
+        PowerGuard.AllowSleep();
+
         if (method != "passphrase" || hadFailures || wasPending)
         {
             _notifier.Notify("TermLock", $"Unlocked with {method}", "white_check_mark", "high");
@@ -456,13 +520,20 @@ AUTH
         Unlocked?.Invoke(this, EventArgs.Empty);
     }
 
+    private bool CountdownActive => _failAt > DateTime.UtcNow;
+
+    private double CountdownSeconds =>
+        Math.Max(0, Math.Ceiling((_failAt - DateTime.UtcNow).TotalSeconds));
+
+    private string CountdownHint =>
+        _config.AllowCountdownCancel ? "passphrase cancels" : "input locked";
+
     private void Fail(string reason)
     {
         if (_failAt > DateTime.UtcNow)
         {
             HiddenInput.Clear();
-            var pending = Math.Ceiling((_failAt - DateTime.UtcNow).TotalSeconds);
-            UpdateStatus($"FATAL · {ActionLabel(_failAction)} in {pending:0}s · passphrase cancels");
+            UpdateStatus($"FATAL · {ActionLabel(_failAction)} in {CountdownSeconds:0}s · {CountdownHint}");
             return;
         }
 
@@ -509,7 +580,7 @@ AUTH
         _failTimer.Start();
 
         UpdateStatus(
-            $"FATAL · too many attempts · {ActionLabel(_failAction)} in {seconds}s · passphrase cancels");
+            $"FATAL · too many attempts · {ActionLabel(_failAction)} in {seconds}s · {CountdownHint}");
         _notifier.Notify(
             "TermLock",
             $"Too many attempts. {ActionLabel(_failAction)} in {seconds}s.",
@@ -531,7 +602,7 @@ AUTH
         if (remaining > 0)
         {
             UpdateStatus(
-                $"FATAL · {ActionLabel(_failAction)} in {Math.Ceiling(remaining):0}s · passphrase cancels");
+                $"FATAL · {ActionLabel(_failAction)} in {Math.Ceiling(remaining):0}s · {CountdownHint}");
             return;
         }
 
@@ -556,6 +627,9 @@ AUTH
             switch (action)
             {
                 case "sleep":
+                    // A scoped "keep awake" request would block the very sleep
+                    // this action is asking for.
+                    PowerGuard.AllowSleep();
                     Process.Start(new ProcessStartInfo(
                         "rundll32.exe",
                         "powrprof.dll,SetSuspendState 0,1,0")
@@ -566,6 +640,7 @@ AUTH
                     break;
 
                 case "hibernate":
+                    PowerGuard.AllowSleep();
                     Process.Start(new ProcessStartInfo("shutdown.exe", "/h")
                     {
                         CreateNoWindow = true,
@@ -579,6 +654,9 @@ AUTH
 
                 case "shutdown":
                 default:
+                    // The machine is going down, so there is nothing left to
+                    // keep private: put the user's audio state back first.
+                    AudioGuard.Restore();
                     Process.Start(new ProcessStartInfo("shutdown.exe", "/s /t 0")
                     {
                         CreateNoWindow = true,
@@ -609,6 +687,14 @@ AUTH
     {
         if (!IsVisible || !_config.HasUsbKey)
         {
+            return;
+        }
+
+        if (CountdownActive && !_config.AllowCountdownCancel)
+        {
+            // Keep the insertion state in sync without letting the key cancel
+            // the countdown.
+            _usbPresent = UsbKey.IsPresent(_config);
             return;
         }
 

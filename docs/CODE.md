@@ -399,11 +399,62 @@ lowercase, вариант без дефисов — `True`; случайный �
   `ExecuteFailAction()`;
 - `ExecuteFailAction()` запускает `shutdown.exe /s /t 0`, `shutdown.exe /h`,
   `rundll32 powrprof.dll,SetSuspendState` или `LockWorkStation`;
-- `Unlock()` останавливает `_failTimer` и сбрасывает `_failAt`, поэтому
-  правильная фраза/recovery/USB отменяет отсчёт;
+- `Unlock()` останавливает `_failTimer` и сбрасывает `_failAt`; но
+  `TryUnlock()` и `PollUsb()` не пускают к разблокировке, пока идёт отсчёт,
+  если `AllowCountdownCancel` выключен (по умолчанию);
 - `Fail()` при активном отсчёте не увеличивает счётчик и не перезапускает
   таймер — просто показывает, сколько осталось.
 
 `Sleep`/`Hibernate` могут не сработать, если в системе нет соответствующих
 режимов (у ноута с Modern Standby их может не быть). Тогда лучше `Shutdown`
 или `None`.
+
+## 17. Поведение ширмы: сон, Caps, звук, отсчёт
+
+`Platform/PowerGuard.cs`:
+
+- `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED |
+  ES_DISPLAY_REQUIRED)` только пока ширма видима и включён
+  `KeepAwakeWhileLocked`;
+- `AllowSleep()` вызывает `SetThreadExecutionState(ES_CONTINUOUS)` и снимает
+  запрос;
+- состояние per-thread, поэтому вызовы идут с UI-потока;
+- глобальный `PlatformAoAcOverride` больше не используется — Modern Standby
+  работает как обычно.
+
+`Platform/AudioGuard.cs`:
+
+- Core Audio COM: `IMMDeviceEnumerator` → `IMMDeviceCollection` →
+  `IMMDevice.Activate(IID_IAudioEndpointVolume)`;
+- перебираются все активные endpoint'ы `eRender` и `eCapture`;
+- у каждого читается `GetMute`, затем `SetMute(true)`, прежнее состояние
+  сохраняется в списке;
+- `Restore()` возвращает каждому endpoint'у его прежний mute и освобождает
+  COM-объекты;
+- ошибки ловятся по endpoint'у и пишутся в лог, ширма не падает;
+- устройства, подключённые после блокировки, не мьютятся.
+
+`Platform/KeyboardHook.cs`:
+
+- режим читается на каждое нажатие через `Func<string>`, поэтому смена
+  настройки не требует перезапуска;
+- `off` — ничего не делает; `double` — два Caps подряд; `triple` — три;
+- окно между нажатиями 600 мс, любая другая клавиша сбрасывает счётчик;
+- при видимой ширме Caps-триггер игнорируется.
+
+`MainWindow`:
+
+- `ShowLock()` включает `AudioGuard.Mute(...)` и `PowerGuard.KeepAwake()`
+  (если включено); `Unlock()`, `OnClosed()` и `App.OnExit()` вызывают
+  `AudioGuard.Restore()` и `PowerGuard.AllowSleep()`;
+- `ApplyGuards = false` у dev-сборки `--shot`, чтобы скриншоты не мьютили
+  звук разработчика;
+- `CountdownActive`, `CountdownSeconds`, `CountdownHint` — единая логика
+  строки статуса;
+- `TryUnlock()` и `PollUsb()` блокируют ввод во время отсчёта, если
+  `AllowCountdownCancel` выключен;
+- перед `Sleep`/`Hibernate` из fail action вызывается `PowerGuard.AllowSleep()`,
+  иначе запрос «не спать» блокирует само действие.
+
+`UI/BehaviorWindow.xaml` — настройки звука, микрофона, сна, отмены отсчёта и
+Caps-триггера. Открывается из трея: `Lock behavior...`.

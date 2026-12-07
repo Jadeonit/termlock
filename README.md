@@ -14,7 +14,7 @@ laptop, useless against someone who knows what they are doing. See
 
 **v0.2 in progress — daily commits.**
 
-![TermLock lock screen](docs/screenshot-lock.png?v=4)
+![TermLock lock screen](docs/screenshot-lock.png?v=5)
 
 *Current lock screen: full-body digit rain, live system stats and terminal art.*
 
@@ -26,12 +26,14 @@ laptop, useless against someone who knows what they are doing. See
 - header prompt (`<name> @ <device> @ <Windows version>`, e.g. `Jadeonit @ Laptop @ Windows 10 Pro 22H2`); the SYSTEM block shows the account name and `Windows 10 Pro`
 - keyboard layout badge `[EN]` / `[RU]` with `CAPS` and `CYR` warnings
 - keyboard guard while locked: `Win`, `Alt+Tab`, `Alt+F4`, `Ctrl+Esc`, `PrintScreen`
-- double-tap `Caps Lock` to summon the curtain
+- optional Caps Lock trigger (`off` by default, double or triple tap)
+- mutes speakers/headphones and the microphone while locked, restores on unlock
+- scoped keep-awake while locked (off by default, so the PC can still sleep)
 - live CPU / RAM / disk bars, Defender, firewall and Secure Boot checks
 - recovery code (`:recovery CODE`), shown once and stored as SHA-256
 - USB key unlock (`termlock.key` on a removable drive, bound to its volume serial)
 - attempt counter with a cooldown
-- tray icon: lock / set profile / create USB key / open config folder / exit
+- tray icon: lock / set profile / create USB key / lock behavior / notifications / open config folder / exit
 - autostart via `HKCU\...\Run` (no admin, no service, no driver)
 - single instance, append-only log
 - animated digit rain (glyph atlas + `WriteableBitmap`, 30 FPS)
@@ -105,6 +107,26 @@ random token in `termlock.key`, bound to the drive's volume serial. Remove the
 drive before locking and plug it back in to unlock; if it is already inserted
 when you lock, remove and reinsert it — TermLock only unlocks on insertion.
 
+## Lock behavior
+
+Tray → `Lock behavior...`:
+
+![Lock behavior](docs/screenshot-behavior.png)
+
+- **Audio.** Mutes every active playback and recording endpoint through Core
+  Audio while the curtain is up, then restores the previous mute state on
+  unlock. Devices plugged in while locked are not muted.
+- **Power.** `keep the PC awake while locked` is **off by default**, so the
+  machine can sleep with the curtain up. When on, TermLock uses a scoped
+  `SetThreadExecutionState` request instead of the old global registry hack.
+  The old `PlatformAoAcOverride` value has been removed; a reboot is needed
+  before Windows returns to its normal sleep behavior.
+- **Fail action countdown.** `allow passphrase / recovery / USB to cancel the
+  countdown` is **off by default**: once the countdown starts, input is locked
+  and the action runs. Turn it on if you want an escape hatch.
+- **Caps Lock trigger.** `off` by default. A stray Caps tap can no longer lock
+  the machine; `Ctrl+Alt+Shift+L` always works.
+
 ## Alerts and fail action
 
 Tray → `Notifications...`:
@@ -115,8 +137,9 @@ Tray → `Notifications...`:
 - `[ test ]` sends a test notification.
 - After 3 failed attempts: `Shutdown` (default), `Sleep`, `Hibernate`, `Lock`
   or `None`.
-- The action has a countdown (15 seconds by default). The correct passphrase,
-  recovery code or USB key cancels it.
+- The action has a countdown (15 seconds by default). Cancelling it with the
+  passphrase, recovery code or USB key is **off by default**; enable it in
+  `Lock behavior...` if you want that escape hatch.
 - `Shutdown` is real. Don't test it with unsaved work; set `None` while
   experimenting.
 

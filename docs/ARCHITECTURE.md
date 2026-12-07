@@ -187,10 +187,30 @@ rate-limits messages per process. The topic is a secret and is never logged.
 
 On every failed attempt the curtain sends a `warning` notification. On the third
 failure it arms `FailAction` (`Shutdown`, `Sleep`, `Hibernate`, `Lock`, `None`)
-with a visible countdown (`FailActionSeconds`). The correct passphrase,
-recovery code or USB key cancels the countdown. `Shutdown` is executed with
-`shutdown.exe /s /t 0`; `Sleep` via `rundll32 powrprof.dll,SetSuspendState`;
-`Hibernate` via `shutdown.exe /h`; `Lock` via `LockWorkStation`.
+with a visible countdown (`FailActionSeconds`). By default input is locked while
+the countdown runs; `AllowCountdownCancel` turns the passphrase/recovery/USB
+escape hatch back on. `Shutdown` is executed with `shutdown.exe /s /t 0`;
+`Sleep` via `rundll32 powrprof.dll,SetSuspendState`; `Hibernate` via
+`shutdown.exe /h`; `Lock` via `LockWorkStation`.
+
+## Sleep, audio and Caps behavior
+
+`Platform/PowerGuard.cs` uses `SetThreadExecutionState` with
+`ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED` only while the
+curtain is visible and `KeepAwakeWhileLocked` is on. `AllowSleep()` clears the
+request. The old global `PlatformAoAcOverride` registry value is gone, so the
+normal power plan (including Modern Standby) applies when unlocked and, by
+default, while locked too.
+
+`Platform/AudioGuard.cs` walks the active Core Audio endpoints, reads their
+mute state through `IAudioEndpointVolume`, mutes them, and restores the saved
+state on unlock or exit. It covers every active render and capture endpoint;
+devices plugged in while locked are not muted.
+
+`Platform/KeyboardHook.cs` reads `CapsTrigger` on every press: `off` (default),
+`double` or `triple`. Any other key resets the sequence, and the trigger is
+ignored while the curtain is already visible. The hint row on the curtain is
+rebuilt from the same setting.
 
 ## Future
 
